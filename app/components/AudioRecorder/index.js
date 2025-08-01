@@ -37,7 +37,16 @@ export default function AudioRecorder({ onAudioRecorded }) {
         try {
             setRecordingTime(0);
             // set time elapsed to 0
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const stream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: true,
+                    channelCount: 1, // Mono audio is better for speech recognition
+                    sampleRate: 16000, // 16kHz is optimal for speech recognition
+                    sampleSize: 16 // 16-bit samples
+                }
+            });
 
             // Use standard audio format to avoid CORS and compatibility issues
             // Try high-quality formats optimized for speech recognition
@@ -74,15 +83,25 @@ export default function AudioRecorder({ onAudioRecorded }) {
             
             recordingChunksRef.current = [];
 
+            // Set up media recorder to capture higher quality chunks more frequently
             mediaRecorderRef.current.ondataavailable = (event) => {
                 if (event.data.size > 0) {
                     recordingChunksRef.current.push(event.data);
                 }
             };
-
+            
+            // Start recording with a shorter timeslice for more frequent data chunks
+            // This gives us higher resolution audio chunks (default is once per recording)
+            mediaRecorderRef.current.start(250); // Get chunks every 250ms
+            
             mediaRecorderRef.current.onstop = () => {
                 // Use the same MIME type that was used for recording, or fallback to WAV
                 const mimeType = mediaRecorderRef.current.mimeType || 'audio/wav';
+                
+                // Process the audio chunks to improve quality
+                console.log(`Processing ${recordingChunksRef.current.length} audio chunks...`);
+                
+                // Create the audio blob with optimal audio type for speech recognition
                 const audioBlob = new Blob(recordingChunksRef.current, { type: mimeType });
                 
                 // Debug audio information
@@ -97,7 +116,7 @@ export default function AudioRecorder({ onAudioRecorded }) {
                 onAudioRecorded(audioBlob); // Send the blob to parent component
             }
 
-            mediaRecorderRef.current.start();
+            // Note: start() is now called above with timeslice parameter
             setIsRecording(true);
 
             // start timer

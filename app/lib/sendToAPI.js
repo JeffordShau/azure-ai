@@ -54,11 +54,27 @@ export const sendToAPI = async (audioBlob, referenceText, languageCode = 'ja-JP'
             process.env.NEXT_PUBLIC_AZURE_SPEECH_REGION
         );
         
+        // Enable detailed logging for better troubleshooting
+        speechConfig.setProperty(SpeechSDK.PropertyId.SpeechServiceConnection_LogLevel, "4"); // Verbose logging
+        
         // Set the correct language based on the parameter (default to Japanese)
         speechConfig.speechRecognitionLanguage = languageCode;
         
+        // Set speech recognition options to improve accuracy
+        speechConfig.setProperty(SpeechSDK.PropertyId.SpeechServiceConnection_ContinuousLanguageIdPriority, "Latency");
+        
+        // Enable profanity filtering for cleaner results
+        speechConfig.setProfanity(SpeechSDK.ProfanityOption.Masked);
+        
         // Enhanced configuration settings that match the online demo more closely
         speechConfig.outputFormat = SpeechSDK.OutputFormat.Detailed;
+        
+        // Log language settings for debugging
+        console.log('🌐 Speech recognition language settings:', {
+            primaryLanguage: languageCode,
+            profanityFilter: 'Masked',
+            continuousLanguagePriority: 'Latency'
+        });
         
         // Set endpoint ID if needed for custom speech models
         // speechConfig.endpointId = "YourCustomEndpointId";
@@ -165,7 +181,7 @@ export const sendToAPI = async (audioBlob, referenceText, languageCode = 'ja-JP'
         }
         
         // Use continuous recognition approach for better results
-        return await recognizeJapaneseWithContinuous(speechConfig, audioConfig, pronunciationAssessmentConfig, referenceText, autoStopTimeout);
+        return await recognizeJapaneseWithContinuous(speechConfig, audioConfig, pronunciationAssessmentConfig, referenceText, autoStopTimeout, languageCode);
         
     } catch (error) {
         console.error('❌ Error in speech recognition process:', error);
@@ -177,7 +193,7 @@ export const sendToAPI = async (audioBlob, referenceText, languageCode = 'ja-JP'
  * Performs recognition with continuous recognition for better results with speech assessment
  * This addresses the issue where words were being marked as "omission" due to single-shot recognition
  */
-async function recognizeJapaneseWithContinuous(speechConfig, audioConfig, pronunciationAssessmentConfig, referenceText, timeoutDuration = 45000) {
+async function recognizeJapaneseWithContinuous(speechConfig, audioConfig, pronunciationAssessmentConfig, referenceText, timeoutDuration = 45000, languageCode = 'ja-JP') {
     return new Promise((resolve, reject) => {
         try {
             console.log('🎤 Creating speech recognizer with continuous recognition for Japanese...');
@@ -185,8 +201,24 @@ async function recognizeJapaneseWithContinuous(speechConfig, audioConfig, pronun
             // Use proper recognizer for Japanese
             const recognizer = new SpeechSDK.SpeechRecognizer(speechConfig, audioConfig);
             
-            // Apply pronunciation assessment configuration
-            pronunciationAssessmentConfig.applyTo(recognizer);
+        // Apply pronunciation assessment configuration
+        pronunciationAssessmentConfig.applyTo(recognizer);
+        
+        // For Japanese specifically, use different recognizer settings
+        if (languageCode.startsWith('ja')) {
+            // Japanese specific optimizations
+            console.log('Applying Japanese-specific recognition optimizations');
+            
+            // Set acoustic model to optimize for non-native speakers (if available)
+            try {
+                speechConfig.setProperty(
+                    SpeechSDK.PropertyId.SpeechServiceConnection_LanguageIdRelevant, 
+                    "true"
+                );
+            } catch (e) {
+                console.warn('Could not set language ID relevance:', e.message);
+            }
+        }
             
             // Log the full configuration for debugging
             console.log('Pronunciation assessment config applied for continuous recognition:', {
@@ -198,14 +230,37 @@ async function recognizeJapaneseWithContinuous(speechConfig, audioConfig, pronun
             
             // Explicitly set the reference text as a phrase hint to improve recognition accuracy
             try {
+                // Create phrase list grammar
                 const phraseListGrammar = SpeechSDK.PhraseListGrammar.fromRecognizer(recognizer);
-                const words = referenceText.split(/[.,!?;\s]+/).filter(w => w.length > 0);
-                for (const word of words) {
-                    if (word.length >= 2) { // Only add substantial words as hints
-                        phraseListGrammar.addPhrase(word);
+                
+                // For Japanese text, we'll use the whole reference text as a phrase hint
+                // This works better than splitting into words which can be ambiguous in Japanese
+                if (languageCode.startsWith('ja')) {
+                    // Add the full reference text
+                    phraseListGrammar.addPhrase(referenceText);
+                    
+                    // Also try to add any potential segments (Japanese phrases)
+                    const segments = referenceText.split(/[、。]/);  // Split by Japanese commas and periods
+                    for (const segment of segments) {
+                        if (segment.trim().length > 0) {
+                            phraseListGrammar.addPhrase(segment.trim());
+                        }
                     }
+                    
+                    console.log(`Added Japanese phrase hints: full text + ${segments.length} segments`);
+                } else {
+                    // For other languages, use the word splitting approach
+                    const words = referenceText.split(/[.,!?;\s]+/).filter(w => w.length > 0);
+                    for (const word of words) {
+                        if (word.length >= 2) { // Only add substantial words as hints
+                            phraseListGrammar.addPhrase(word);
+                        }
+                    }
+                    console.log(`Added ${words.length} phrase hints to improve recognition`);
                 }
-                console.log(`Added ${words.length} phrase hints to improve recognition`);
+                
+                // Enable detailed recognition output
+                speechConfig.setProperty(SpeechSDK.PropertyId.SpeechServiceResponse_PostProcessingOption, "TrueText");
             } catch (e) {
                 console.warn('Could not add phrase list grammar:', e.message);
             }
@@ -386,15 +441,29 @@ async function recognizeJapaneseWithContinuous(speechConfig, audioConfig, pronun
                         else if (referenceText && referenceText.trim().length > 0) {
                             console.log('No recognized text available - creating placeholders based on reference text');
                             
-                            // Create placeholder words based on reference text with lower scores
-                            const referenceWords = referenceText.trim().split(/\s+/);
-                            words.push(...referenceWords.map(word => ({
-                                Word: word,
-                                PronunciationAssessment: {
-                                    AccuracyScore: 30, // Lower score to indicate this is a fallback
-                                    ErrorType: "Mispronunciation"
-                                }
-                            })));
+                            // For Japanese, handle the reference text differently
+                            if (languageCode.startsWith('ja')) {
+                                // In Japanese, putting the whole sentence as one word is more appropriate
+                                // than trying to split into words which may not be accurate
+                                words.push({
+                                    Word: referenceText,
+                                    PronunciationAssessment: {
+                                        AccuracyScore: 30, // Lower score to indicate this is a fallback
+                                        ErrorType: "Mispronunciation"
+                                    }
+                                });
+                                console.log('Using full Japanese sentence as word for better display');
+                            } else {
+                                // For other languages, use the original word-splitting approach
+                                const referenceWords = referenceText.trim().split(/\s+/);
+                                words.push(...referenceWords.map(word => ({
+                                    Word: word,
+                                    PronunciationAssessment: {
+                                        AccuracyScore: 30, // Lower score to indicate this is a fallback
+                                        ErrorType: "Mispronunciation"
+                                    }
+                                })));
+                            }
                         }
                         
                         // If we still have no words after fallback approaches, then we have to reject
