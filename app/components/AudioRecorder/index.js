@@ -223,7 +223,7 @@ export default function AudioRecorder({ onAudioRecorded }) {
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
             >
-                    <div className="flex items-center justify-center">
+                    <div className="flex flex-col items-center justify-center">
 
                         <button
                             onClick={isRecording ? stopRecording : startRecording}
