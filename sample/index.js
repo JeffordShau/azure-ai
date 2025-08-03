@@ -406,7 +406,7 @@
         var li = document.createElement('p');
         var link = document.createElement('a');
     
-        //name of .wav file to use during upload and download (without extendion)
+        //name of .wav file to use during download (without extendion)
         var filename = new Date().toISOString();
     
         //add controls to the <audio> element

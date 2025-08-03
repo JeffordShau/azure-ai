@@ -129,7 +129,7 @@ export default function AudioRecorder({ onAudioRecorded }) {
                     onAudioRecorded(audioBlob); 
                     });
                 } else {
-                // Already WAV or upload, pass as is
+                // Already WAV, pass as is
                 setAudioBlob(audioBlob);
                 onAudioRecorded(audioBlob);
                 }
@@ -161,62 +161,6 @@ export default function AudioRecorder({ onAudioRecorded }) {
         if (timerRef.current) clearInterval(timerRef.current);
     };
 
-    // upload audio from file input
-    const handleFileUpload = (e) => {
-        const file = e.target.files[0];
-        processAudioFile(file);
-    }
-    
-    // process audio file (both from file input and drag & drop)
-    const processAudioFile = (file) => {
-        if (!file) return;
-        
-        // Enhanced file logging for debugging
-        console.log('📁 Uploaded File Details:', {
-            name: file.name,
-            type: file.type,
-            size: `${(file.size / 1024).toFixed(2)} KB`,
-            lastModified: new Date(file.lastModified).toISOString()
-        });
-        
-        if (file.type.startsWith('audio/') || file.type.startsWith('video/')) {
-            // Create an audio element to check if the browser can play this file
-            const audio = document.createElement('audio');
-            audio.src = URL.createObjectURL(file);
-            
-            // Check if the browser can play this format
-            audio.onloadedmetadata = () => {
-                console.log('🔊 Audio metadata loaded:', {
-                    duration: audio.duration ? `${audio.duration.toFixed(2)}s` : 'Unknown',
-                    canPlay: !audio.error,
-                    channels: audio.mozChannels || 'Not available',
-                    sampleRate: audio.mozSampleRate || 'Not available'
-                });
-                URL.revokeObjectURL(audio.src);
-            };
-            
-            audio.onerror = () => {
-                console.error('❌ Error loading audio file:', audio.error);
-                URL.revokeObjectURL(audio.src);
-            };
-            
-            setAudioBlob(file);
-            onAudioRecorded(file);
-            showNotification(`${file.name} uploaded successfully`, 'success');
-        } else {
-            console.error('Invalid file type. Please upload an audio file.');
-            showNotification('Please upload a valid audio file', 'error');
-        }
-    }
-    
-    // Show notification
-    const showNotification = (message, type) => {
-        setNotification({ show: true, message, type });
-        setTimeout(() => {
-            setNotification({ show: false, message: '', type: '' });
-        }, 3000);
-    }
-    
     // Drag and drop handlers
     const handleDragOver = (e) => {
         e.preventDefault();
@@ -267,7 +211,7 @@ export default function AudioRecorder({ onAudioRecorded }) {
     return (
         <>
             <h2 className="text-lg font-medium mt-5 mb-2">
-                <span className="mr-2">Record or Upload Audio</span>
+                <span className="mr-2">Record Audio</span>
             </h2>
             <div 
                 className={`flex flex-col items-center p-6 ${isDragging 
@@ -279,8 +223,7 @@ export default function AudioRecorder({ onAudioRecorded }) {
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
             >
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
-                    <div className="flex flex-col items-center">
+                    <div className="flex items-center justify-center">
 
                         <button
                             onClick={isRecording ? stopRecording : startRecording}
@@ -301,67 +244,7 @@ export default function AudioRecorder({ onAudioRecorded }) {
                             )}
                         </div>
                     </div>
-
-                    {/* <div className="flex flex-col items-center">
-                        <div 
-                            className={`w-24 h-24 rounded-full border-2 border-dashed 
-                                ${isDragging ? 'border-blue-400 bg-blue-900 bg-opacity-20' : 'border-gray-500'} 
-                                flex items-center justify-center transition-colors duration-200 cursor-pointer`}
-                            onClick={() => fileInputRef.current.click()}
-                        >
-                            <Image 
-                                src="/cloud.svg" 
-                                alt="Upload Icon" 
-                                width={40} 
-                                height={40}
-                            />
-                        </div>
-                        <div className="mt-3 text-center">
-                            <span className="text-blue-400">Upload Audio File</span>
-                            <div className="flex flex-col items-center space-y-1">
-                                <button 
-                                    className="text-blue-500 hover:text-blue-400"
-                                    onClick={() => fileInputRef.current.click()}
-                                >
-                                    Browse files
-                                </button>
-                                <span className="text-xs text-gray-400">or drag & drop audio file here</span>
-                            </div>
-                            <input
-                                type="file"
-                                ref={fileInputRef}
-                                className="hidden"
-                                accept="audio/*"
-                                onChange={handleFileUpload}
-                            />
-                        </div>
-                    </div> */}
                 </div>
-            </div>
-            {/* {notification.show && (
-                <div className={`mb-3 p-2 rounded-md text-sm flex justify-between items-center ${
-                    notification.type === 'success' ? 'bg-green-900 bg-opacity-30 text-green-300 border border-green-700' : 
-                    'bg-red-900 bg-opacity-30 text-red-300 border border-red-700'
-                }`}>
-                    <div className="flex items-center">
-                        {notification.type === 'success' ? (
-                            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path>
-                            </svg>
-                        ) : (
-                            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                            </svg>
-                        )}
-                        {notification.message}
-                    </div>
-                    <button onClick={() => setNotification({ show: false, message: '', type: '' })}>
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path>
-                        </svg>
-                    </button>
-                </div>
-            )} */}
         </>
     )
 }
