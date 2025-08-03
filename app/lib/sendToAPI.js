@@ -163,8 +163,12 @@ export const sendToAPI = async (audioBlob, referenceText, languageCode = 'ja-JP'
         
         // Enable prosody assessment if available - the demo uses this for rhythm and intonation scoring
         try {
-            pronunciationAssessmentConfig.enableProsodyAssessment();
-            console.log('Prosody assessment enabled');
+            if (typeof pronunciationAssessmentConfig.enableProsodyAssessment === 'function') {
+                pronunciationAssessmentConfig.enableProsodyAssessment();
+                console.log('Prosody assessment enabled');
+            } else {
+                console.log('Prosody assessment not available in this SDK version');
+            }
         } catch (e) {
             console.warn('Prosody assessment not available:', e.message);
         }
@@ -181,13 +185,66 @@ export const sendToAPI = async (audioBlob, referenceText, languageCode = 'ja-JP'
         }
         
         // Use continuous recognition approach for better results
-        return await recognizeJapaneseWithContinuous(speechConfig, audioConfig, pronunciationAssessmentConfig, referenceText, autoStopTimeout, languageCode);
+        return await recognizeJapaneseSimple(speechConfig, audioConfig, pronunciationAssessmentConfig, referenceText);
         
     } catch (error) {
         console.error('❌ Error in speech recognition process:', error);
         throw new Error(`Speech recognition failed: ${error.message}`);
     }
 };
+
+async function recognizeJapaneseSimple(speechConfig, audioConfig, pronunciationAssessmentConfig, referenceText) {
+    return new Promise((resolve, reject) => {
+        const recognizer = new SpeechSDK.SpeechRecognizer(speechConfig, audioConfig);
+        pronunciationAssessmentConfig.applyTo(recognizer);
+        
+        const timeoutId = setTimeout(() => {
+        recognizer.close();
+        reject(new Error('Recognition timed out after 30 seconds'));
+    }, 30000);
+    
+    recognizer.recognizeOnceAsync(
+        result => {
+            clearTimeout(timeoutId);
+            
+            if (result.reason === SpeechSDK.ResultReason.RecognizedSpeech) {
+                try {
+                const pronunciationResult = SpeechSDK.PronunciationAssessmentResult.fromResult(result);
+                
+                if (!pronunciationResult.detailResult?.Words || pronunciationResult.detailResult.Words.length === 0) {
+                    recognizer.close();
+                    reject(new Error('No words were recognized. Please try speaking more clearly.'));
+                    return;
+                }
+                
+                const assessmentResults = {
+                    accuracyScore: pronunciationResult.accuracyScore,
+                    pronunciationScore: pronunciationResult.pronunciationScore,
+                    fluencyScore: pronunciationResult.fluencyScore,
+                    completenessScore: pronunciationResult.completenessScore,
+                    words: pronunciationResult.detailResult.Words
+                };
+                
+                recognizer.close();
+                resolve(assessmentResults);
+                    } catch (error) {
+                    recognizer.close();
+                    reject(new Error(`Error processing results: ${error.message}`));
+                    }
+                } else {
+                    recognizer.close();
+                    reject(new Error(`Recognition failed: ${result.reason}`));
+                }
+            },
+            error => {
+                clearTimeout(timeoutId);
+                recognizer.close();
+                reject(new Error(`Recognition error: ${error.message}`));
+            }
+        );
+    });
+}
+
 
 /**
  * Performs recognition with continuous recognition for better results with speech assessment
@@ -406,10 +463,13 @@ async function recognizeJapaneseWithContinuous(speechConfig, audioConfig, pronun
                 try {
                     // Clean up the recognizer safely - only if not already disposed
                     try {
-                        // Check if recognizer exists and is not already disposed
-                        if (recognizer && !recognizer.isDisposed && !recognizer.isDisposed()) {
-                            recognizer.close();
-                            console.log('🎤 Recognizer closed successfully');
+                        if (recognizer && typeof recognizer.close === 'function') {
+                            try {
+                                recognizer.close();
+                                console.log('🎤 Recognizer closed successfully');
+                            } catch (closeError) {
+                                console.warn('Warning during recognizer cleanup:', closeError.message);
+                            }
                         } else {
                             console.log('Recognizer was already disposed or null');
                         }
@@ -421,57 +481,8 @@ async function recognizeJapaneseWithContinuous(speechConfig, audioConfig, pronun
                     const words = aggregatedResults.wordDetails;
                     
                     // Instead of immediately rejecting for no words, let's try to handle it more gracefully
-                    if (words.length === 0) {
-                        console.warn('⚠️ No word details found in recognition result - using fallback approach');
-                        
-                        // If we have recognized text, we can create synthetic word details from it
-                        if (aggregatedResults.recognizedText && aggregatedResults.recognizedText.trim().length > 0) {
-                            console.log('Creating synthetic word details from recognized text:', aggregatedResults.recognizedText);
-                            
-                            const recognizedWords = aggregatedResults.recognizedText.trim().split(/\s+/);
-                            words.push(...recognizedWords.map(word => ({
-                                Word: word,
-                                PronunciationAssessment: {
-                                    AccuracyScore: 70, // Default score
-                                    ErrorType: "None"
-                                }
-                            })));
-                        }
-                        // If we still have no words, check if the reference text exists
-                        else if (referenceText && referenceText.trim().length > 0) {
-                            console.log('No recognized text available - creating placeholders based on reference text');
-                            
-                            // For Japanese, handle the reference text differently
-                            if (languageCode.startsWith('ja')) {
-                                // In Japanese, putting the whole sentence as one word is more appropriate
-                                // than trying to split into words which may not be accurate
-                                words.push({
-                                    Word: referenceText,
-                                    PronunciationAssessment: {
-                                        AccuracyScore: 30, // Lower score to indicate this is a fallback
-                                        ErrorType: "Mispronunciation"
-                                    }
-                                });
-                                console.log('Using full Japanese sentence as word for better display');
-                            } else {
-                                // For other languages, use the original word-splitting approach
-                                const referenceWords = referenceText.trim().split(/\s+/);
-                                words.push(...referenceWords.map(word => ({
-                                    Word: word,
-                                    PronunciationAssessment: {
-                                        AccuracyScore: 30, // Lower score to indicate this is a fallback
-                                        ErrorType: "Mispronunciation"
-                                    }
-                                })));
-                            }
-                        }
-                        
-                        // If we still have no words after fallback approaches, then we have to reject
-                        if (words.length === 0) {
-                            console.error('❌ No words could be recognized even with fallback approaches');
-                            reject(new Error('No words were recognized. Please try speaking more clearly or check your microphone.'));
-                            return;
-                        }
+                    if (!words || words.length === 0) {
+                        throw new Error('No words were recognized. Please try speaking more clearly.');
                     }
                     
                     // Calculate overall scores based on word-level scores

@@ -42,9 +42,9 @@ export default function AudioRecorder({ onAudioRecorded }) {
                     echoCancellation: true,
                     noiseSuppression: true,
                     autoGainControl: true,
-                    channelCount: 1, // Mono audio is better for speech recognition
-                    sampleRate: 16000, // 16kHz is optimal for speech recognition
-                    sampleSize: 16 // 16-bit samples
+                    channelCount: 1,
+                    sampleRate: 44100, // Changed from 16000 - let Azure handle downsampling
+                    sampleSize: 16
                 }
             });
 
@@ -104,13 +104,14 @@ export default function AudioRecorder({ onAudioRecorded }) {
                 // Create the audio blob with optimal audio type for speech recognition
                 const audioBlob = new Blob(recordingChunksRef.current, { type: mimeType });
                 
-                // Debug audio information
-                console.log('🎙️ Audio Recording Details:', {
-                    blobSize: `${(audioBlob.size / 1024).toFixed(2)} KB`,
-                    blobType: audioBlob.type,
-                    recordingChunks: recordingChunksRef.current.length,
-                    mimeType: mediaRecorderRef.current.mimeType || 'Not available'
+                // After creating the audioBlob:
+                console.log('🎙️ Audio Quality Check:', {
+                    size: `${(audioBlob.size / 1024).toFixed(2)} KB`,
+                    type: audioBlob.type,
+                    duration: `~${Math.ceil(audioBlob.size / 32000)} seconds`,
+                    minSizeCheck: audioBlob.size > 10000 ? 'PASS' : 'FAIL - too small'
                 });
+                
                 
                 setAudioBlob(audioBlob);
                 onAudioRecorded(audioBlob); // Send the blob to parent component
