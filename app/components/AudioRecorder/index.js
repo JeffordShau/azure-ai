@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
-
+import { convertWebmToWav } from '../../utils/audio';
 
 export default function AudioRecorder({ onAudioRecorded }) {
     const [isRecording, setIsRecording] = useState(false);
@@ -114,7 +114,26 @@ export default function AudioRecorder({ onAudioRecorded }) {
                 
                 
                 setAudioBlob(audioBlob);
-                onAudioRecorded(audioBlob); // Send the blob to parent component
+
+                // ...after you finish recording:
+                if (audioBlob.type.startsWith('audio/webm')) {
+                // Convert before submitting or sending to Azure
+                convertWebmToWav(audioBlob)
+                    .then((wavBlob) => {
+                    setAudioBlob(wavBlob);
+                    onAudioRecorded(wavBlob);
+                    })
+                    .catch(err => {
+                    console.error('Conversion to WAV failed', err);
+                    // fallback: still give original blob
+                    onAudioRecorded(audioBlob); 
+                    });
+                } else {
+                // Already WAV or upload, pass as is
+                setAudioBlob(audioBlob);
+                onAudioRecorded(audioBlob);
+                }
+
             }
 
             // Note: start() is now called above with timeslice parameter
