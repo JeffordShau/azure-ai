@@ -19,7 +19,7 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-      <body className="bg-gray-900 text-white min-h-screen">
+      <body className="!bg-gradient-to-br !from-gray-950 !via-blue-950 !to-indigo-950 text-white min-h-screen">
         {children}
       </body>
     </html>
