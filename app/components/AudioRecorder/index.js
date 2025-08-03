@@ -302,7 +302,7 @@ export default function AudioRecorder({ onAudioRecorded }) {
                         </div>
                     </div>
 
-                    <div className="flex flex-col items-center">
+                    {/* <div className="flex flex-col items-center">
                         <div 
                             className={`w-24 h-24 rounded-full border-2 border-dashed 
                                 ${isDragging ? 'border-blue-400 bg-blue-900 bg-opacity-20' : 'border-gray-500'} 
@@ -335,10 +335,10 @@ export default function AudioRecorder({ onAudioRecorded }) {
                                 onChange={handleFileUpload}
                             />
                         </div>
-                    </div>
+                    </div> */}
                 </div>
             </div>
-            {notification.show && (
+            {/* {notification.show && (
                 <div className={`mb-3 p-2 rounded-md text-sm flex justify-between items-center ${
                     notification.type === 'success' ? 'bg-green-900 bg-opacity-30 text-green-300 border border-green-700' : 
                     'bg-red-900 bg-opacity-30 text-red-300 border border-red-700'
@@ -361,7 +361,7 @@ export default function AudioRecorder({ onAudioRecorded }) {
                         </svg>
                     </button>
                 </div>
-            )}
+            )} */}
         </>
     )
 }
