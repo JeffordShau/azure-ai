@@ -14,7 +14,7 @@ export default function Header() {
             <ol className="list-decimal list-inside text-sm text-gray-200 space-y-1 ml-1">
               <li>Enter script in Japanese</li>
               <li>Record or upload audio</li>
-              <li>Click "Submit for Assessment"</li>
+              <li>Click Submit for Assessment</li>
               <li>Review your pronunciation feedback</li>
             </ol>
           </div>
